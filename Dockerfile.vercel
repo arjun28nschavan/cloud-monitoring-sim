@@ -16,6 +16,7 @@ COPY grafana/provisioning /sim/provisioning
 COPY prometheus/prometheus.yml loki/loki-config.yml ./
 RUN sed -i 's/app:5000/127.0.0.1:5000/g;s/node-exporter:9100/127.0.0.1:9100/g;s/localhost:9090/127.0.0.1:9090/g;s/5s/2s/g' prometheus.yml && \
     sed -i 's@/loki@/tmp/loki@g;s/3100/3100\n  http_listen_address: 127.0.0.1\n  grpc_listen_address: 127.0.0.1/' loki-config.yml && \
+    printf '\nfrontend:\n  address: 127.0.0.1\n' >> loki-config.yml && \
     sed -i 's/prometheus:9090/127.0.0.1:9090/g;s/loki:3100/127.0.0.1:3100/g' provisioning/datasources/datasources.yml && \
     sed -i 's@/etc/grafana/provisioning@/sim/provisioning@g' provisioning/dashboards/dashboards.yml && \
     prometheus --version && loki -verify-config -config.file=loki-config.yml && promtail --version && node_exporter --version && /usr/share/grafana/bin/grafana --version
