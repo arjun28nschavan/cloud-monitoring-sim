@@ -27,7 +27,7 @@ jobs:
           docker run -d -p 127.0.0.1:8080:80 --name lab monitoring-ci
           curl --retry 20 --retry-connrefused --retry-delay 2 -fsS localhost:8080/incidents > /dev/null
           for n in {1..30}; do
-            if curl -fsS localhost:8080/snapshot | jq -e '(.services|length)==4 and all(.services[])' && curl -fsS localhost:8080/incidents/data | jq -e '.latest.score > 0'; then exit 0; fi
+            if curl -fsS localhost:8080/snapshot | jq -e '(.services|length)==4 and (.services | all)' && curl -fsS localhost:8080/incidents/data | jq -e '.latest.score > 0'; then exit 0; fi
             sleep 3
           done
           docker logs --tail 50 lab

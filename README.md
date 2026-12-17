@@ -1,6 +1,6 @@
 # Cloud Infrastructure Monitoring and Deployment Simulation
 
-[Live lab](https://cloud-monitoring-sim.vercel.app/) · [Interview walkthrough](INTERVIEW.md)
+[Live lab](https://cloud-monitoring-sim.vercel.app/) · [Incident analysis](https://cloud-monitoring-sim.vercel.app/incidents) · [ML walkthrough](INCIDENT_LAB.md) · [Original walkthrough](INTERVIEW.md)
 
 Select **Latency spike** or **30% errors**, then watch the live samples, rolling metrics and logs. The shared scenario resets after 25 seconds. Allow a minute for the rolling charts to stabilize after a cold start.
 

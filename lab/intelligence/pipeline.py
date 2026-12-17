@@ -20,7 +20,8 @@ FIELDS = ('timestamp','mean_ms','p95_ms','error_pct','requests_per_s',
 
 def remote(url, data=None, headers=None):
     body = json.dumps(data).encode() if data is not None else None
-    req = Request(url, data=body, headers={'Content-Type':'application/json', **(headers or {})})
+    req = Request(url, data=body, headers={'Content-Type':'application/json',
+                  'User-Agent':'cloud-monitoring-sim/1.0', **(headers or {})})
     with urlopen(req, timeout=12) as r:
         payload = r.read(150000)
         return json.loads(payload) if payload else None
@@ -94,7 +95,7 @@ class Pipeline:
                     self.states[provider]='ok'
             except Exception as exc:
                 # HTTP exception strings can contain Telegram bot tokens.
-                log.warning('%s failed (%s)',provider,type(exc).__name__)
+                log.warning('%s failed (%s, HTTP %s)',provider,type(exc).__name__,getattr(exc,'code','n/a'))
                 with self.lock:
                     self.states[provider]='retry later'
             finally:
