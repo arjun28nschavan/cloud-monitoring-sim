@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 from lab.intelligence import main
 from lab.intelligence.model import baseline
-from lab.intelligence.pipeline import Pipeline
+from lab.intelligence.pipeline import Pipeline, explanation
 
 
 class IncidentTests(unittest.TestCase):
@@ -57,3 +57,14 @@ class IncidentTests(unittest.TestCase):
             self.p.ingest([[t+30000,ms,status] for t,ms,status in self.rows])
             self.p.pool.shutdown()
             send.assert_called_once()
+
+    @patch.dict(os.environ, {'GROQ_API_KEY':'test-only'})
+    @patch('lab.intelligence.pipeline.remote')
+    def test_numeric_evidence(self, remote):
+        self.rows[-1][2]=self.rows[-2][2]=500
+        row = self.p.model.score(self.rows)
+        remote.return_value={'choices':[{'message':{'content':'Check the error switch.'}}]}
+        self.assertIn('16.7%', explanation(row))
+        remote.return_value={'choices':[{'message':{'content':'This exceeds 0.62%.'}}]}
+        with self.assertRaises(ValueError):
+            explanation(row)

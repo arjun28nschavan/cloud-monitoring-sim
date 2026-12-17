@@ -28,8 +28,10 @@ def remote(url, data=None, headers=None):
 
 
 def explanation(row):
-    facts = {k:row[k] for k in FIELDS}
-    context = ('The ONLY source of HTTP 500 in this simulator is the independent random error '
+    # Keep numeric evidence outside generative text: scores have no percent units.
+    facts = {'incident':row['kind'], 'slow_request_present':row['p95_ms']>650,
+             'server_errors_present':row['error_pct']>0}
+    context = ('The ONLY source of server errors in this simulator is the independent random error '
                'switch. Latency injection never causes 5xx. Check ERROR logs against the '
                'scenario switch and return to Normal to verify recovery.'
                if row['kind']=='errors' else
@@ -39,15 +41,15 @@ def explanation(row):
         'model':'openai/gpt-oss-20b', 'temperature':0.15, 'max_completion_tokens':650,
         'reasoning_effort':'low',
         'messages':[
-            {'role':'system','content':'Explain the incident at trigger time in at most 55 words. '
-             'Use only the relevant measurement and one verification step. Distinct incidents '
+            {'role':'system','content':'Give one likely cause and one verification step in under 40 words. '
+             'Qualitative advice only. No digits, percentages, thresholds, counts or HTTP codes. Distinct incidents '
              'can overlap in the window. Do not attribute one fault to another. Plain text. '+context},
             {'role':'user','content':'Last 12 synthetic requests: '+json.dumps(facts)}
         ]}, {'Authorization':'Bearer '+os.environ['GROQ_API_KEY']})
     text = response['choices'][0]['message']['content'].strip()
-    if not text:
-        raise ValueError('Empty model output')
-    return text[:900]
+    if not text or '%' in text or 'threshold' in text.lower() or any(c.isdigit() for c in text):
+        raise ValueError('Unverified numeric claim')
+    return alert_text(row).splitlines()[1] + ' ' + text[:700]
 
 
 def alert_text(row):
