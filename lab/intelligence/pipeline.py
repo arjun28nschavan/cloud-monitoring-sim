@@ -29,11 +29,19 @@ def remote(url, data=None, headers=None):
 
 def explanation(row):
     facts = {k:row[k] for k in FIELDS}
+    context = ('The ONLY source of HTTP 500 in this simulator is the independent random error '
+               'switch. Latency injection never causes 5xx. Check ERROR logs against the '
+               'scenario switch and return to Normal to verify recovery.'
+               if row['kind']=='errors' else
+               'The latency switch adds 1 to 3 seconds per request. Check the timing logs '
+               'and compare with Normal mode. This switch cannot produce HTTP errors.')
     response = remote('https://api.groq.com/openai/v1/chat/completions', {
         'model':'openai/gpt-oss-20b', 'temperature':0.15, 'max_completion_tokens':650,
         'reasoning_effort':'low',
         'messages':[
-            {'role':'system','content':'You assist an incident drill. Write up to 65 words in plain English. Summarize measured evidence, give one possible cause and one check to distinguish it. The Flask service simulates random 5xx or an extra 1 to 3 seconds of delay. A score is not a probability. Never invent evidence. No markdown.'},
+            {'role':'system','content':'Explain the incident at trigger time in at most 55 words. '
+             'Use only the relevant measurement and one verification step. Distinct incidents '
+             'can overlap in the window. Do not attribute one fault to another. Plain text. '+context},
             {'role':'user','content':'Last 12 synthetic requests: '+json.dumps(facts)}
         ]}, {'Authorization':'Bearer '+os.environ['GROQ_API_KEY']})
     text = response['choices'][0]['message']['content'].strip()

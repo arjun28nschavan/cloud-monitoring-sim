@@ -59,7 +59,7 @@ function render(d){
  const e=d.events[0];if(!e)return;
  put('title',names[e.kind]+' · '+time(e.timestamp));
  put('analysis',e.analysis||(e.kind==='latency'?'The 12-request window contains an unusually slow response. Check for a delayed dependency and compare the request logs.':'At least two requests failed. Compare HTTP 500 logs with the current fault setting.'));
- put('source',e.analysis?'Groq · GPT-OSS-20B · possible cause':'Rule-based guidance · Groq '+d.integrations.Groq);
+ put('source',e.analysis?'Groq · GPT-OSS-20B · at trigger time':'Rule-based guidance · Groq '+d.integrations.Groq);
  el('events').replaceChildren();
  for(const v of d.events){let box=document.createElement('div');let b=document.createElement('b');b.textContent=time(v.timestamp)+' · '+names[v.kind];let p=document.createElement('p');p.textContent=v.message.split('\n')[1]+'  Score '+v.score.toFixed(3)+(v.unusual?' · ML outlier':' · Rule triggered');box.append(b,p);el('events').append(box)}
 }
