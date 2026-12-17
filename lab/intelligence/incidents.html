@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incident analysis · Cloud monitoring</title>
+<style>
+*{box-sizing:border-box}body{max-width:1280px;margin:auto;padding:0 4% 44px;font:15px/1.55 system-ui;background:#0b1119;color:#edf2fa}
+header,section,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{min-height:76px;border-bottom:1px solid #273443}header b,.tag{letter-spacing:.08em;font-size:12px}i{color:#4addb5;font:22px monospace}
+a{color:#99d9ff;text-decoration:none}a:hover{text-decoration:underline}h1{font-size:clamp(27px,3vw,39px);letter-spacing:-.045em;margin:24px 0 2px}h2{font-size:17px;margin:0}p{margin:6px 0 17px}small,p,summary,.tag{color:#a5b5c9}section,article,details{background:#111b27;border:1px solid #283646;border-radius:12px;padding:18px 20px}
+section{margin:19px 0 14px}button{border-radius:7px;font:600 14px system-ui;color:#edf2fa;background:#1e2d40;border:1px solid #384a61;padding:11px 16px;cursor:pointer}
+button.active{background:#173934;color:#70ebc7;border-color:#2f806c}button:hover{border-color:#b0c3dc}
+main,.cards{display:grid;gap:14px;grid-template-columns:1.6fr 1fr}main>*{min-width:0}.cards{grid-template-columns:repeat(4,1fr);margin-bottom:14px}.cards b{display:block;font-size:27px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#live,.green{color:#70ebc7}.amber{color:#f6bb77}.red{color:#ff989d}.wide{grid-column:1/-1}svg{width:100%;height:205px;display:block;margin:8px 0}#services{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0;font-size:13px}#services span{color:#bacbde}
+#events{max-height:320px;overflow:auto}#events div{padding:13px 0;border-top:1px solid #29394b;margin-top:10px}#events p{margin:5px 0}summary{cursor:pointer}strong{font-size:18px}nav{gap:8px}#hint{font-size:13px}#analysis{white-space:pre-line}#title{display:block;margin:14px 0 4px}
+@media(max-width:760px){main,.cards{grid-template-columns:1fr 1fr}main article,main details{grid-column:1/-1}.cards article{padding:12px}.cards b{font-size:21px}button{padding:11px 9px}nav{gap:5px}header{padding:14px 0}}
+</style></head><body>
+<header><b><i>⌁</i> &nbsp; CLOUD MONITORING</b><a href="/">← Original dashboard</a></header>
+<div class="row"><h1>Incident analysis</h1><span id="live" role="status">Connecting…</span></div>
+<p>Compare a machine learning detector with fixed alert rules on live, synthetic Flask traffic.</p>
+<section><div><strong id="scenario">Collecting requests</strong><br><small id="timer">Shared lab · automatic recovery after 25 seconds</small></div>
+<nav><button id="normal">Normal</button><button id="slow">Latency spike</button><button id="errors">30% errors</button></nav></section>
+<div class="cards">
+<article><small>Isolation Forest score</small><b id="score">—</b><small id="limit">Training baseline</small></article>
+<article><small>p95 latency</small><b id="delay">—</b><small>Last 12 requests</small></article>
+<article><small>HTTP 5xx rate</small><b id="rate">—</b><small>Last 12 requests</small></article>
+<article><small>Throughput</small><b id="rps">—</b><small>Requests per second</small></article></div>
+<main>
+<article><div class="row"><h2>Anomaly score</h2><small id="period"></small></div>
+<svg id="plot" viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Recent Isolation Forest scores against the learned threshold"></svg>
+<small><span class="green">● Score</span>　<span class="amber">┄ Threshold</span>　<span class="red">● Outlier</span></small>
+</article>
+<article><h2>Latest incident</h2><strong id="title">Awaiting a trigger</strong><p id="analysis">Select Latency spike after the first 12 requests. Watch the chart and wait for an explanation.</p><small id="source"></small></article>
+<article class="wide"><div class="row"><h2>Alert history</h2><a href="/incidents/windows.csv" download>Download metrics CSV ↓</a></div>
+<div id="services"></div><div id="events">No alerts in this session.</div></article>
+<details class="wide"><summary>How detection, storage and alerts work</summary>
+<p>The Isolation Forest learns from 512 generated baseline windows of 12 requests. Every three seconds it scores the latest window using average and p95 latency, error percentage and throughput. A higher score means more unusual behavior. It is not a failure probability.</p>
+<p>An alert starts when p95 exceeds 650 ms and the model flags an outlier, or when at least two of 12 requests fail. Overlapping windows can stay elevated after recovery. The original dashboard uses a separate 60-second Prometheus window.</p>
+<p>Temporary SQLite history covers up to an hour on this instance. A configured Supabase archive receives batches of metrics. Groq receives only synthetic measurements, at most once per incident type per 90 seconds per instance. Telegram has a five-minute cooldown per instance. This on-demand demo can reset when idle.</p></details>
+</main><p id="hint">Shared sandbox · Generated explanations are hypotheses. Check the original dashboard’s logs before drawing conclusions.</p>
+<script>
+const el=id=>document.getElementById(id),put=(id,v)=>el(id).textContent=v;
+const labels={normal:'Normal traffic',slow:'Latency spike',errors:'30% failure probability'},names={latency:'High latency',errors:'HTTP errors'};
+const time=t=>new Date(t).toLocaleTimeString();
+function render(d){
+ put('live','● Live · '+time(Date.now()));put('scenario',labels[d.mode]);
+ put('timer',d.mode==='normal'?'Shared lab · automatic recovery after 25 seconds':'Recovery in '+d.remaining+' seconds');
+ for(const k in labels)el(k).classList.toggle('active',d.mode===k);
+ const r=d.latest,a=d.history;
+ el('services').replaceChildren();
+ for(const [k,v] of Object.entries({'SQLite':'local',...d.integrations})){let s=document.createElement('span');s.textContent=k+' · '+(v==='off'?'not connected':v);el('services').append(s)}
+ if(!r){put('limit',Math.min(d.samples,12)+' / 12 samples');return}
+ put('score',r.score.toFixed(3));el('score').className=r.unusual?'red':'green';put('limit','Threshold '+r.threshold.toFixed(3));
+ put('delay',Math.round(r.p95_ms)+' ms');put('rate',r.error_pct.toFixed(1)+'%');put('rps',r.requests_per_s.toFixed(2));
+ put('period',time(a[0].timestamp)+' – '+time(r.timestamp));
+ const y=v=>185-v*165,pts=a.map((v,i)=>[38+i*550/Math.max(1,a.length-1),y(v.score)]);
+ let g=[0,.25,.5,.75,1].map(v=>'<text x="0" y="'+(y(v)+4)+'" fill="#a5b5c9" font-size="12">'+v+'</text><path stroke="#283646" d="M38 '+y(v)+'H590"/>').join('');
+ g+='<path stroke="#f6bb77" stroke-dasharray="6 4" d="M38 '+y(r.threshold)+'H590"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#53d7b2" stroke-width="2.5"/>';
+ pts.forEach(([x,h],i)=>{if(a[i].unusual||i===a.length-1)g+='<circle cx="'+x+'" cy="'+h+'" r="4" fill="'+(a[i].unusual?'#ff989d':'#53d7b2')+'"/>'});
+ el('plot').innerHTML=g;
+ const e=d.events[0];if(!e)return;
+ put('title',names[e.kind]+' · '+time(e.timestamp));
+ put('analysis',e.analysis||(e.kind==='latency'?'The 12-request window contains an unusually slow response. Check for a delayed dependency and compare the request logs.':'At least two requests failed. Compare HTTP 500 logs with the current fault setting.'));
+ put('source',e.analysis?'Groq · GPT-OSS-20B · possible cause':'Rule-based guidance · Groq '+d.integrations.Groq);
+ el('events').replaceChildren();
+ for(const v of d.events){let box=document.createElement('div');let b=document.createElement('b');b.textContent=time(v.timestamp)+' · '+names[v.kind];let p=document.createElement('p');p.textContent=v.message.split('\n')[1]+'  Score '+v.score.toFixed(3)+(v.unusual?' · ML outlier':' · Rule triggered');box.append(b,p);el('events').append(box)}
+}
+let seq=0;async function refresh(){const id=++seq;try{let res=await fetch('/incidents/data');if(!res.ok)throw Error();let data=await res.json();if(id===seq)render(data)}catch{put('live','Connecting…')}}
+for(const k in labels)el(k).onclick=async()=>{try{let res=await fetch('/scenario/'+k,{method:'POST',headers:{'X-Lab':'1'}});if(!res.ok)throw Error();refresh()}catch{put('timer','Unable to switch scenario. Try again.')}}
+refresh();setInterval(()=>{if(!document.hidden)refresh()},3000)
+</script></body></html>

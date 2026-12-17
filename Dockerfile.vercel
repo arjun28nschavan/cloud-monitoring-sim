@@ -19,10 +19,12 @@ RUN sed -i 's/app:5000/127.0.0.1:5000/g;s/node-exporter:9100/127.0.0.1:9100/g;s/
     sed -i 's/prometheus:9090/127.0.0.1:9090/g;s/loki:3100/127.0.0.1:3100/g' provisioning/datasources/datasources.yml && \
     sed -i 's@/etc/grafana/provisioning@/sim/provisioning@g' provisioning/dashboards/dashboards.yml && \
     prometheus --version && loki -verify-config -config.file=loki-config.yml && promtail --version && node_exporter --version && /usr/share/grafana/bin/grafana --version
+COPY lab/intelligence/requirements.txt /tmp/analytics.txt
+RUN pip install --no-cache-dir -r /tmp/analytics.txt
 COPY app/app.py app/
 COPY analysis/anomaly_detection.py analysis/
 COPY lab lab
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GOMAXPROCS=2
-RUN python -c "from lab.server import web; assert web.test_client().get('/').status_code == 200"
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GOMAXPROCS=2 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+RUN python -c "from lab.intelligence.main import web; c=web.test_client(); assert all(c.get(path).status_code==200 for path in ['/', '/incidents'])"
 EXPOSE 80
-CMD ["python", "-m", "lab.server"]
+CMD ["python", "-m", "lab.intelligence.main"]

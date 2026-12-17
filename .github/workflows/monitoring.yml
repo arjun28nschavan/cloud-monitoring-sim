@@ -1,0 +1,52 @@
+name: Monitoring checks
+on:
+  push:
+    branches: [main, codex/incident-lab]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: monitoring-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-test.txt
+      - run: python -m unittest discover -s tests
+      - run: docker compose config -q
+      - run: docker build -f Dockerfile.vercel -t monitoring-ci .
+      - name: Smoke test the container
+        run: |
+          docker run -d -p 127.0.0.1:8080:80 --name lab monitoring-ci
+          curl --retry 20 --retry-connrefused --retry-delay 2 -fsS localhost:8080/incidents > /dev/null
+          for n in {1..30}; do
+            if curl -fsS localhost:8080/snapshot | jq -e '(.services|length)==4 and all(.services[])' && curl -fsS localhost:8080/incidents/data | jq -e '.latest.score > 0'; then exit 0; fi
+            sleep 3
+          done
+          docker logs --tail 50 lab
+          exit 1
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_VERCEL_CD == 'true'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy tested revision
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes vercel@69.2.0 deploy --prod --yes --token "$VERCEL_TOKEN"
+          curl -fsS --retry 5 https://cloud-monitoring-sim.vercel.app/incidents > /dev/null

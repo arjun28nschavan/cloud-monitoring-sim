@@ -3,3 +3,6 @@ __pycache__/
 analysis/*_annotated.csv
 .vscode/
 .vercel
+.env*
+*.db
+*.log
