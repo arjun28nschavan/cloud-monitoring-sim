@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloud monitoring · Arjun Chavan</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1320px;padding:0 4% 36px;background:#0b1119;color:#edf2fa;font:15px/1.5 system-ui}header,section,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{height:76px;border-bottom:1px solid #273443}a{color:#bfd0e5;text-decoration:none}a:hover{color:white}header b{letter-spacing:.07em;font-size:13px}header i{color:#4addb5;font:22px monospace;vertical-align:middle}h1{font-size:clamp(26px,3vw,39px);letter-spacing:-.045em;margin:28px 0 3px}p,small{color:#a5b5c9}p{margin:4px 0 18px}section,article,details{background:#111b27;border:1px solid #283646;border-radius:12px;padding:18px 20px}section{margin:22px 0 14px}button{font:inherit;font-size:14px;font-weight:600;color:#e1ebf7;background:#1e2d40;border:1px solid #384a61;padding:10px 15px;border-radius:7px;cursor:pointer}button:hover{border-color:#b0c3dc}button.active{background:#173934;color:#70ebc7;border-color:#2f806c}nav{gap:8px}#mode{font-size:18px}#state{color:#82e4c0;font-size:14px}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}h2{font-size:15px;margin:0;font-weight:550}strong{font-size:25px;font-variant-numeric:tabular-nums}svg{display:block;width:100%;height:130px;margin:6px 0}article.wide,details{grid-column:1/-1}#services{display:flex;flex-wrap:wrap;gap:14px;font:12px monospace;margin:14px 0 20px;color:#adbed2}#services span::before{content:"● ";color:#e6b56b}#services .up::before{color:#4addb5}#logs,code{font:13px/1.8 monospace;color:#b7c9de;overflow-wrap:anywhere}#logs{max-height:242px;overflow:auto}#logs div{padding:4px 0;border-bottom:1px solid #223040}#logs .err,#error{color:#ff9399}summary{cursor:pointer}code{display:block;margin:8px 0}footer{margin-top:20px;color:#9baec4;font-size:13px}
+@media(max-width:720px){main{grid-template-columns:1fr}header{height:auto;padding:15px 0}nav{width:100%}button{flex:1;padding:9px 4px}article,section{padding:14px}svg{height:104px}strong{font-size:21px}}
+</style>
+<header><b><i>⌁</i> &nbsp; CLOUD MONITORING</b><a href="https://github.com/arjun28nschavan/cloud-monitoring-sim">Arjun Chavan · GitHub ↗</a></header>
+<div class="row"><h1>Service overview</h1><span id="state">Connecting…</span></div>
+<p>Live synthetic traffic to the Flask <code style="display:inline">/work</code> endpoint. Trigger an incident and compare latency, errors and logs.</p>
+<section><div><b id="mode">Starting workload…</b><br><small id="timer">Shared sandbox · incidents reset after 25 seconds</small></div>
+<nav><button id="normal">Normal</button><button id="slow">Latency spike</button><button id="errors">30% errors</button></nav></section>
+<div id="error" role="alert"></div><div id="services"></div>
+<main>
+<article class="wide"><div class="row"><h2>Request latency · last 100 requests</h2><strong id="last">—</strong></div><div id="raw"></div><small id="anomaly">Collecting a baseline…</small></article>
+<article class="wide"><div class="row"><h2>Application logs</h2><small>Promtail → Loki → Grafana</small></div><div id="logs"></div></article>
+<details><summary>Inspect dashboard queries and data sources</summary><p>These queries come from the provisioned Grafana App overview dashboard. The viewer reads Grafana’s private data source connections every three seconds. CPU reflects the runtime exposed to Node Exporter.</p><div id="queries"></div></details>
+</main>
+<footer>Shared, temporary Vercel container · Each instance collects its own data. Charts warm up on first visit and reset after scale-down. Only simulated application traffic is monitored.</footer>
+<script>
+const $=id=>document.getElementById(id), titles=['Throughput','HTTP 5xx rate','p95 latency','CPU usage'], colors=['#53d7b2','#fa8994','#f2b96f','#9bafff'], units=[' req/s','%',' ms','%'], factors=[1,100,1000,1];
+titles.forEach((t,i)=>$('raw').parentElement.insertAdjacentHTML('beforebegin','<article><div class="row"><h2>'+t+'</h2><strong id="val'+i+'">—</strong></div><div id="plot'+i+'"></div><div class="row"><small>3 min ago</small><small>60s window · now</small></div></article>'));
+function chart(id,rows,color,end){
+ let el=$(id),w=Math.max(250,el.clientWidth),h=122,peak=Math.max(.01,...rows.map(r=>r[1]))*1.12;
+ if(!rows.length){el.innerHTML='<div style="height:130px;display:grid;place-items:center;color:#a5b5c9">Waiting for samples…</div>';return}
+ const pts=rows.map(([t,v],i)=>[end?44+(w-50)*(1-(end-t)/180000):44+(w-50)*(i/Math.max(rows.length-1,1)),h-6-v/peak*106]);
+ let svg='<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true">';
+ for(let i=0;i<3;i++){let y=h-6-53*i;svg+='<path stroke="#29374a" stroke-dasharray="4 4" d="M44 '+y+'H'+w+'"/><text x="0" y="'+(y+4)+'" font-size="11" fill="#8fa4bf">'+Number((peak*i/2).toFixed(peak<5?2:0))+'</text>'}
+ svg+='<polyline fill="none" stroke="'+color+'" stroke-width="2.3" points="'+pts.join(' ')+'"/>';
+ pts.forEach(([x,y],i)=>{if(i===rows.length-1||rows[i][3])svg+='<circle cx="'+x+'" cy="'+y+'" r="3.5" fill="'+(rows[i][3]?'#ff8b84':color)+'"/>'});el.innerHTML=svg+'</svg>'
+}
+const modes={normal:'Normal traffic',slow:'Latency spike · +1–3 s',errors:'30% failure probability'};
+function render(d){
+ $('state').textContent='● Live · '+new Date().toLocaleTimeString();
+ $('mode').textContent=modes[d.mode];$('timer').textContent=d.mode==='normal'?'Shared sandbox · incidents reset after 25 seconds':'Automatic recovery in '+d.remaining+' s · select Normal to stop early';
+ for(const k in modes)$(k).classList.toggle('active',k===d.mode);
+ $('services').replaceChildren();
+ for(const [name,ok] of Object.entries({'Flask':d.samples.length,...d.processes})){
+ let s=document.createElement('span');s.textContent=name;
+ if(ok && (name==='Flask'||d.services[name]||(name==='Promtail'&&d.logs.length)))s.className='up';else s.textContent+=ok?' warming up':' offline';$('services').append(s)}
+ titles.forEach((_,i)=>{let rows=(d.panels[i]||[]).map(([t,v])=>[t,v*factors[i]]);
+ $('val'+i).textContent=rows.length?rows.at(-1)[1].toFixed(i===2?0:1)+units[i]:'—';chart('plot'+i,rows,colors[i],rows.at(-1)?.[0])});
+ chart('raw',d.samples,'#69cfed');$('last').textContent=d.samples.length?d.samples.at(-1)[1]+' ms':'—';
+ $('anomaly').textContent=d.samples.filter(r=>r[3]).length+' outliers · Red dots mark changes beyond 3 standard deviations from the previous 20 requests. The first 20 establish a baseline.';
+ $('logs').textContent=d.logs.length?'':'Waiting for Loki to index application logs…';
+ for(const [t,msg] of d.logs){let line=document.createElement('div');line.textContent=new Date(t).toLocaleTimeString()+'  '+msg;if(msg.includes('ERROR'))line.className='err';$('logs').append(line)}
+ $('queries').replaceChildren();(d.queries||[]).forEach((q,i)=>{let el=document.createElement('code');el.textContent=(titles[i]||'Logs')+' · '+q;$('queries').append(el)})
+}
+let seq=0;
+async function refresh(){let n=++seq;try{const r=await fetch('/snapshot');if(!r.ok)throw Error();let d=await r.json();if(n===seq)render(d)}catch{$('state').textContent='Reconnecting…'}}
+for(const k in modes)$(k).onclick=async()=>{try{let r=await fetch('/scenario/'+k,{method:'POST',headers:{'X-Lab':'1'}});if(!r.ok)throw Error();$('error').textContent='';refresh()}catch{$('error').textContent='Could not switch scenario. Try again.'}};
+refresh();setInterval(()=>{if(!document.hidden)refresh()},3000)
+</script></html>

@@ -1,5 +1,11 @@
 # Cloud Infrastructure Monitoring and Deployment Simulation
 
+[Live lab](https://cloud-monitoring-sim.vercel.app/) · [Interview walkthrough](INTERVIEW.md)
+
+Select **Latency spike** or **30% errors**, then watch the live samples, rolling metrics and logs. The shared scenario resets after 25 seconds. Allow a minute for the rolling charts to stabilize after a cold start.
+
+The Vercel deployment uses Dockerfile.vercel. It runs the original Flask handler, Prometheus, Node Exporter, Grafana, Loki and Promtail in one temporary container. A public viewer reads the provisioned dashboard and runs its five fixed queries through Grafana. The Grafana interface and infrastructure endpoints stay private. The hosted workload calls the Flask handler in-process. Use Compose below to demonstrate separate services, the full Grafana UI, host stress and actual container restarts.
+
 A self-contained, Docker-based simulation of a production environment: an app deployment with
 full observability (metrics + logs), synthetic load generation, intentional fault injection, and
 a basic Python-based anomaly detection script.
@@ -7,15 +13,16 @@ a basic Python-based anomaly detection script.
 ## Architecture
 
 ```
-load generator -> app -> (node-exporter, promtail) -> (prometheus, loki) -> grafana
-                                                                          -> exported CSV -> anomaly detection script
+Flask /metrics + Node Exporter -> Prometheus -> Grafana
+Flask log file -> Promtail -> Loki -> Grafana
+CSV export -> rolling anomaly detector
 ```
 
 - **app** — Flask API exposing `/work` (simulated business logic), `/metrics` (Prometheus format),
   and `/chaos/*` endpoints to deliberately inject latency or errors.
 - **prometheus** — scrapes metrics from the app and node-exporter every 5s.
 - **node-exporter** — host-level metrics (CPU, memory, disk).
-- **loki + promtail** — log aggregation; promtail tails container logs and ships them to Loki.
+- **loki + promtail** — Promtail tails the rotating app log and ships it to Loki. The Compose stack uses a shared volume without access to the Docker socket.
 - **grafana** — dashboards over both Prometheus and Loki, auto-provisioned on startup.
 
 ## Prerequisites
@@ -26,7 +33,7 @@ load generator -> app -> (node-exporter, promtail) -> (prometheus, loki) -> graf
 ## Setup
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/arjun28nschavan/cloud-monitoring-sim.git
 cd cloud-monitoring-sim
 docker compose up -d --build
 ```
@@ -78,10 +85,10 @@ log panel to see the corresponding `ERROR` log lines. Revert with `chaos/errors/
 
 **3. Container crash / recovery**
 ```bash
-docker kill app
+docker compose exec -T app python -c "import os, signal; os.kill(1, signal.SIGKILL)"
+docker compose ps
 ```
-Because `app` has `restart: unless-stopped`, Compose restarts it automatically. Observe the gap
-in the request rate graph and confirm recovery time from the metrics.
+Run this only on your local simulation after the app has been healthy for at least 10 seconds. Docker's restart policy should restart the process. Confirm the restart with `docker inspect app --format '{{.RestartCount}}'`. A fast restart may occur between scrapes.
 
 **4. Resource exhaustion**
 ```bash
@@ -95,10 +102,13 @@ your CV — the dashboards are just the evidence.
 
 ## Basic anomaly detection
 
-Export a Prometheus range query to CSV and run a simple z-score/rolling-average detector over it
-(see `analysis/anomaly_detection.py` if you've added one) to flag periods where latency or error
-rate deviated significantly from baseline — this satisfies the "explored anomaly detection
-concepts" part of the project without needing a full ML pipeline.
+Use a time-ordered CSV with timestamp and value columns. The detector waits for a full window and excludes the current sample. The included example flags just the 2.85 spike. The web lab uses the same detector with a 20-request window and a threshold of three standard deviations.
+
+```bash
+python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests
+python analysis/anomaly_detection.py analysis/test_metrics.csv --window 3 --threshold 2
+```
 
 ## Tearing down
 
@@ -118,13 +128,13 @@ docker compose down -v
 ## Screenshots
 
 ### Normal traffic
-![Normal traffic](screenshots\normal_traffic.png)
+![Normal traffic](screenshots/normal_traffic.png)
 
 ### Latency spike (chaos/slow/on)
-![Latency spike](screenshots\latency_spike.png)
+![Latency spike](screenshots/latency_spike.png)
 
 ### Error rate spike (chaos/errors/0.3)
-![Error rate](screenshots\error-rate.png)
+![Error rate](screenshots/error-rate.png)
 
 ### Container crash and recovery
-![Crash recovery](screenshots\crash-recovery.png)
+![Crash recovery](screenshots/crash-recovery.png)

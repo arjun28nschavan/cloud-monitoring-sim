@@ -1,0 +1,4 @@
+-r app/requirements.txt
+pandas>=2,<4
+PyYAML>=6,<7
+waitress==3.0.2

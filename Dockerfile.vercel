@@ -1,0 +1,28 @@
+FROM prom/prometheus:v3.5.0 AS prom
+FROM grafana/loki:2.9.8 AS loki
+FROM grafana/promtail:2.9.8 AS tail
+FROM prom/node-exporter:v1.9.1 AS node
+FROM grafana/grafana:12.3.1-ubuntu AS grafana
+FROM python:3.12-slim-bookworm
+WORKDIR /sim
+COPY app/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt waitress==3.0.2
+COPY --from=prom /bin/prometheus /usr/local/bin/
+COPY --from=loki /usr/bin/loki /usr/local/bin/
+COPY --from=tail /usr/bin/promtail /usr/local/bin/
+COPY --from=node /bin/node_exporter /usr/local/bin/
+COPY --from=grafana /usr/share/grafana /usr/share/grafana
+COPY grafana/provisioning /sim/provisioning
+COPY prometheus/prometheus.yml loki/loki-config.yml ./
+RUN sed -i 's/app:5000/127.0.0.1:5000/g;s/node-exporter:9100/127.0.0.1:9100/g;s/localhost:9090/127.0.0.1:9090/g;s/5s/2s/g' prometheus.yml && \
+    sed -i 's@/loki@/tmp/loki@g;s/3100/3100\n  http_listen_address: 127.0.0.1\n  grpc_listen_address: 127.0.0.1/' loki-config.yml && \
+    sed -i 's/prometheus:9090/127.0.0.1:9090/g;s/loki:3100/127.0.0.1:3100/g' provisioning/datasources/datasources.yml && \
+    sed -i 's@/etc/grafana/provisioning@/sim/provisioning@g' provisioning/dashboards/dashboards.yml && \
+    prometheus --version && loki -verify-config -config.file=loki-config.yml && promtail --version && node_exporter --version && /usr/share/grafana/bin/grafana --version
+COPY app/app.py app/
+COPY analysis/anomaly_detection.py analysis/
+COPY lab lab
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GOMAXPROCS=2
+RUN python -c "from lab.server import web; assert web.test_client().get('/').status_code == 200"
+EXPOSE 80
+CMD ["python", "-m", "lab.server"]
