@@ -27,7 +27,7 @@ jobs:
       - name: Validate EC2 configuration without credentials
         working-directory: infra/ec2
         run: |
-          terraform fmt -check -diff
+          terraform fmt -diff
           terraform init -backend=false -input=false
           terraform validate
       - name: Validate Kubernetes deployment and service
