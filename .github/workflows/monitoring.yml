@@ -21,6 +21,18 @@ jobs:
       - run: pip install -r requirements-test.txt
       - run: python -m unittest discover -s tests
       - run: docker compose config -q
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.11.4'
+      - name: Validate EC2 configuration without credentials
+        working-directory: infra/ec2
+        run: |
+          terraform fmt -check -diff
+          terraform init -backend=false -input=false
+          terraform validate
+      - name: Validate Kubernetes deployment and service
+        run: |
+          docker run --rm -v "$PWD/infra/k8s:/configs:ro" ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -kubernetes-version 1.31.0 /configs/demo.yaml
       - run: docker build -f Dockerfile.vercel -t monitoring-ci .
       - name: Smoke test the container
         run: |
@@ -33,6 +45,32 @@ jobs:
           done
           docker logs --tail 50 lab
           exit 1
+      - name: Start disposable Kubernetes cluster
+        uses: helm/kind-action@v1.12.0
+        with:
+          cluster_name: demo
+      - name: Deploy verified image and check live scoring
+        run: |
+          docker rm -f lab
+          docker tag monitoring-ci monitoring-ci:demo
+          kind load docker-image monitoring-ci:demo --name demo
+          trap 'kubectl get pods; kubectl describe pods; kubectl logs deployment/monitoring --tail=50' ERR
+          kubectl apply -f infra/k8s/demo.yaml
+          kubectl rollout status deployment/monitoring --timeout=180s
+          kubectl port-forward service/monitoring 8081:80 &
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:8081/incidents -o /dev/null
+          for n in {1..20}; do
+            if curl -fsS http://127.0.0.1:8081/incidents/data | jq -e '.latest.score > 0'; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Deliver tested source bundle
+        run: git archive --format=zip --output=monitoring.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monitoring-${{ github.sha }}
+          path: monitoring.zip
+          retention-days: 1
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_VERCEL_CD == 'true'
     needs: verify

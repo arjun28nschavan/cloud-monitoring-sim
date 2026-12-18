@@ -6,3 +6,8 @@ analysis/*_annotated.csv
 .env*
 *.db
 *.log
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+hourly.csv

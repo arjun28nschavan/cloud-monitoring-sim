@@ -43,6 +43,7 @@ class IncidentTests(unittest.TestCase):
             client=main.web.test_client()
             for path in ('/','/incidents','/incidents/data','/incidents/windows.csv'):
                 r=client.get(path)
+                self.addCleanup(r.close)
                 self.assertEqual(r.status_code,200)
                 self.assertNotIn(b'GROQ_API_KEY',r.data)
             self.assertIn(b'p95_ms',r.data)

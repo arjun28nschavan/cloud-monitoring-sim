@@ -6,3 +6,5 @@ screenshots
 **/*.csv
 *.log
 tests
+*.db
+infra
